@@ -202,10 +202,9 @@
   function renderCover(state) {
     return '<div class="cover-inner"><div class="cover-main">' +
       '<div class="cover-title">TIDEWHEEL</div>' +
-      '<div class="cover-rule">' + RULE + '</div>' +
-      '<div class="cover-chips"><span class="chip">48 CARDS · 4 SUITS</span><span class="chip">3 LANES</span>' +
-      '<span class="chip">5-KEEPER CAMPAIGN</span><span class="chip">DRAFT A BOON AFTER EACH WIN</span>' +
-      '<span class="chip">SUIT CHAINS +3</span><span class="chip">HINT SEARCH (H)</span></div>' + ladderHTML(state) + '</div>' +
+      '<div class="cover-rule">Both hands face up. Trump rotates every round — read the forecast, win the lanes.</div>' +
+      '<div class="cover-chips"><span class="chip">48 CARDS</span><span class="chip">EVERY LANE BADGED WIN / LOSE</span>' +
+      '<span class="chip">BEAT 5 KEEPERS</span></div>' + ladderHTML(state) + '</div>' +
       '<div><button type="button" class="start-btn" data-action="start">START CAMPAIGN ▸</button>' +
       '<div class="start-note">keeper 1 of 5: ' + esc(E.RIVALS[0].name) + ' · A = card atlas</div></div></div>';
   }
@@ -249,6 +248,7 @@
       var mcls = fl.margin > 0 ? 'pos' : fl.margin < 0 ? 'neg' : 'zero';
       var chainNote = (fl.chainPlayer ? ' · your CHAIN +' + fl.chainPlayer : '') +
         (fl.chainRival ? ' · rival CHAIN +' + fl.chainRival : '');
+      var verdict = fl.margin > 0 ? 'WIN +' + fl.deal : fl.margin < 0 ? 'LOSE −' + fl.take : 'TIED';
       var mtext = (fl.margin > 0 ? 'you lead ' + signed(fl.margin) + ' → deal ' + fl.deal
         : fl.margin < 0 ? 'rival leads ' + signed(fl.margin) + ' → take ' + fl.take : 'lane tied — no damage') + chainNote;
       function side(ids, empty) {
@@ -258,7 +258,8 @@
       return '<div class="lane' + (playable ? ' playable' : '') + '" data-lane="' + i + '">' +
         '<div class="lane-head"><span class="lane-name">' + lane.name + '</span>' +
         '<span class="lane-favour" style="color:' + su.pale + ';border-color:' + su.color + '">' + su.glyph + ' ' + su.name + ' +2</span>' +
-        '<span class="lane-totals"><span class="pos">' + fl.player + '</span><span class="vs">vs</span><span class="neg">' + fl.rival + '</span></span></div>' +
+        '<span class="lane-totals"><span class="pos">' + fl.player + '</span><span class="vs">vs</span><span class="neg">' + fl.rival + '</span></span>' +
+        '<span class="verdict ' + mcls + '">' + verdict + '</span></div>' +
         '<div class="lane-margin ' + mcls + '">' + mtext + (playable ? ' · click to play here [' + 'QWE'[i] + ']' : '') + '</div>' +
         '<div class="lane-side rival-side">' + side(lane.rival, state.rivalDef.short + ' has played nothing here yet') + '</div>' +
         '<div class="lane-divider">⚔ RECKONING LINE ⚔</div>' +
