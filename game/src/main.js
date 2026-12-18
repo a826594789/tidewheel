@@ -4,7 +4,7 @@
   var C = window.TW_CARDS, E = window.TW_ENGINE, R = window.TW_RENDER, A = window.TW_AUDIO;
   var params = new URLSearchParams(location.search);
   var stage = params.get('stage') || '';
-  var state, ui = { screen: 'title', selected: null, overlay: null, muted: false, toast: '' };
+  var state, ui = { screen: 'title', selected: null, overlay: null, muted: false, toast: '', hint: '' };
   // Campaign progress lives across duels: which keeper, boons drafted.
   var campaign = { rivalIdx: 0, boons: [] };
 
@@ -38,8 +38,9 @@
       setHands(['ember-8', 'tide-5', 'thorn-11', 'star-4', 'ember-3', 'tide-10'],
                ['tide-9', 'ember-6', 'star-12', 'thorn-4', 'tide-2', 'ember-10']);
       s.lanes[0].player = ['ember-4']; s.lanes[0].rival = ['thorn-5'];
-      s.lanes[1].player = ['tide-3']; s.lanes[1].rival = ['tide-4'];
-      s.lanes[2].player = ['star-2']; s.lanes[2].rival = [];
+      // Two TIDE cards in the HARBOUR: the cover itself shows a CHAIN +3.
+      s.lanes[1].player = ['tide-3', 'tide-1']; s.lanes[1].rival = ['tide-4'];
+      s.lanes[2].player = ['star-2']; s.lanes[2].rival = ['star-7'];
       s.log = ['Round 1 — tide is EMBER (+3), next TIDE. Both hands face up. You played Ember Dancer to LANTERN ROW.'];
     } else if (kind === 'duel') {
       s.tideSeq = ['ember', 'tide', 'thorn', 'star', 'ember', 'tide', 'thorn', 'star', 'ember', 'tide', 'thorn', 'star', 'ember'];
@@ -75,7 +76,7 @@
 
   function newDuel(seed) {
     state = E.newGame(seed || (Date.now() % 2147483647), campaign.rivalIdx, campaign.boons);
-    ui.selected = null; ui.overlay = null;
+    ui.selected = null; ui.overlay = null; ui.hint = '';
   }
   function render() {
     document.body.dataset.screen = ui.screen;
@@ -112,13 +113,25 @@
   function playToLane(laneIdx) {
     if (!ui.selected || ui.screen !== 'play') return;
     var res = E.playCard(state, 'player', ui.selected, laneIdx);
-    if (res.ok) { A.play(); ui.selected = null; }
+    if (res.ok) { A.play(); ui.selected = null; ui.hint = ''; if (res.chained) toast('CHAIN +3 — same suit, same lane.'); }
     else toast('Cannot play there: ' + res.error + '.');
     render();
   }
+  function showHint() {
+    if (ui.screen !== 'play' || state.phase !== 'play' || ui.overlay) return;
+    var hint = E.bestHint(state);
+    if (hint) {
+      ui.selected = hint.cardId;
+      ui.hint = hint.text + ' Click ' + hint.laneName + ' to play it.';
+    } else {
+      ui.hint = 'Hint: hold — no play beats banking your hand for the ' +
+        C.SUIT_BY_ID[E.tideNext(state)].name + ' tide. End turn when ready.';
+    }
+    A.select(); render();
+  }
   function endTurn() {
     if (ui.screen !== 'play' || state.phase !== 'play') return;
-    ui.selected = null;
+    ui.selected = null; ui.hint = '';
     var res = E.endTurn(state);
     if (res.aiPlayed.length) A.rival();
     A.reckon();
@@ -180,6 +193,7 @@
     if (!act) return;
     var a = act.dataset.action;
     if (a === 'start') start();
+    else if (a === 'hint') showHint();
     else if (a === 'end') endTurn();
     else if (a === 'restart') restart();
     else if (a === 'retry') retryKeeper();
@@ -190,6 +204,7 @@
   document.addEventListener('keydown', function (ev) {
     var k = ev.key.toLowerCase();
     if (k === 'a') { toggleAtlas(); return; }
+    if (k === 'h') { showHint(); return; }
     if (k === 'escape') { ui.overlay = state.phase === 'over' ? 'reckoning' : null; ui.selected = null; render(); return; }
     if (k === 'm') { ui.muted = A.toggleMute(); render(); return; }
     if (k === 'r') { restart(); return; }
@@ -208,7 +223,12 @@
   // ---- boot ----
   $('lanternStrings').innerHTML = R.lanternStrings();
   if (stage === 'cover') { state = staged('cover'); ui.screen = 'title'; }
-  else if (stage === 'duel') { state = staged('duel'); ui.screen = 'play'; ui.selected = 'star-9'; }
+  else if (stage === 'duel') {
+    state = staged('duel'); ui.screen = 'play';
+    var stagedHint = E.bestHint(state);
+    if (stagedHint) { ui.selected = stagedHint.cardId; ui.hint = stagedHint.text; }
+    else ui.selected = 'star-9';
+  }
   else if (stage === 'atlas') { state = staged('atlas'); ui.screen = 'play'; ui.overlay = 'atlas'; }
   else if (stage === 'victory') { state = staged('victory'); ui.screen = 'play'; ui.overlay = 'reckoning'; }
   else if (stage === 'defeat') { state = staged('defeat'); ui.screen = 'play'; ui.overlay = 'reckoning'; }

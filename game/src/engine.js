@@ -13,6 +13,7 @@
   ];
   var START_LIFE = 30, HAND_START = 6, DRAW_PER_ROUND = 2, HAND_CAP = 9;
   var MAX_ROUNDS = 10, LANE_CAP = 3, DAMAGE_CAP = 9, TIDE_BONUS = 3, FAVOUR_BONUS = 2;
+  var CHAIN_BONUS = 3; // suit chain: each extra same-suit card in a lane
 
   // Campaign ladder: five keepers, each harder than the last. `handicap`
   // is how many opening rounds the keeper plays one energy short;
@@ -127,17 +128,35 @@
     parts.total = parts.base + parts.tide + parts.favour + parts.ability;
     return parts;
   }
+  // Suit chain combo: two or more cards of one suit in the same lane
+  // chain together — every card past the first of that suit adds
+  // CHAIN_BONUS. A pair is +3, a full three-of-a-suit lane is +6, and
+  // the FORECAST rail shows it before you commit the second card.
+  function chainBonus(ids) {
+    var counts = {};
+    ids.forEach(function (id) {
+      var suit = CARD_BY_ID[id].suit;
+      counts[suit] = (counts[suit] || 0) + 1;
+    });
+    var bonus = 0;
+    Object.keys(counts).forEach(function (suit) {
+      if (counts[suit] > 1) bonus += (counts[suit] - 1) * CHAIN_BONUS;
+    });
+    return bonus;
+  }
   function laneTotals(state, laneIdx) {
     var lane = state.lanes[laneIdx];
     function sum(ids) {
       return ids.reduce(function (a, id) { return a + cardPower(state, id, laneIdx).total; }, 0);
     }
-    var p = sum(lane.player), r = sum(lane.rival);
+    var chainP = chainBonus(lane.player), chainR = chainBonus(lane.rival);
+    var p = sum(lane.player) + chainP, r = sum(lane.rival) + chainR;
     // Gust: +3 for each Gust card on the currently-losing side.
     var gustP = 0, gustR = 0;
     if (p < r) gustP = lane.player.filter(function (id) { return CARD_BY_ID[id].ability === 'gust'; }).length * 3;
     if (r < p) gustR = lane.rival.filter(function (id) { return CARD_BY_ID[id].ability === 'gust'; }).length * 3;
-    return { player: p + gustP, rival: r + gustR, gustPlayer: gustP, gustRival: gustR };
+    return { player: p + gustP, rival: r + gustR, gustPlayer: gustP, gustRival: gustR,
+             chainPlayer: chainP, chainRival: chainR };
   }
 
   // The one reckoning function: FORECAST preview and real resolution share it.
@@ -151,7 +170,8 @@
       var take = margin < 0 ? Math.max(0, Math.min(DAMAGE_CAP, -margin) - shieldP) : 0;
       return { name: lane.name, player: t.player, rival: t.rival, margin: margin,
                deal: deal, take: take, shieldPlayer: shieldP, shieldRival: shieldR,
-               gustPlayer: t.gustPlayer, gustRival: t.gustRival };
+               gustPlayer: t.gustPlayer, gustRival: t.gustRival,
+               chainPlayer: t.chainPlayer, chainRival: t.chainRival };
     });
     function countAbility(sideKey, ability) {
       var n = 0;
@@ -191,10 +211,52 @@
     side.energy -= card.cost;
     state.lanes[laneIdx][sideKey].push(cardId);
     if (sideKey === 'player') state.ledger.cardsPlayed++;
+    var chained = state.lanes[laneIdx][sideKey].filter(function (id) {
+      return CARD_BY_ID[id].suit === card.suit;
+    }).length > 1;
     log(state, (sideKey === 'player' ? 'You play ' : state.rivalDef.short + ' plays ') +
       card.name + ' → ' + state.lanes[laneIdx].name + ' (' +
-      cardPower(state, cardId, laneIdx).total + ').');
-    return { ok: true };
+      cardPower(state, cardId, laneIdx).total +
+      (chained ? ' + CHAIN +' + CHAIN_BONUS : '') + ').');
+    return { ok: true, chained: chained };
+  }
+
+  // Hint search: try every legal play against the same reckoning the
+  // FORECAST rail prints, keep the one with the best deal/take swing
+  // for its energy. Returns null when holding beats every play, so the
+  // hint can honestly say "bank it for the next tide".
+  function bestHint(state) {
+    if (state.phase !== 'play') return null;
+    var base = computeReckoning(state);
+    var baseScore = (base.deal - base.take) +
+      (base.playerLifeAfter - base.rivalLifeAfter) * 0.1;
+    var best = null;
+    state.player.hand.slice().forEach(function (cardId) {
+      var card = CARD_BY_ID[cardId];
+      if (card.cost > state.player.energy) return;
+      for (var laneIdx = 0; laneIdx < 3; laneIdx++) {
+        if (state.lanes[laneIdx].player.length >= LANE_CAP) continue;
+        var chainBefore = chainBonus(state.lanes[laneIdx].player);
+        state.lanes[laneIdx].player.push(cardId);
+        var after = computeReckoning(state);
+        var chainGain = chainBonus(state.lanes[laneIdx].player) - chainBefore;
+        state.lanes[laneIdx].player.pop();
+        var score = (after.deal - after.take) +
+          (after.playerLifeAfter - after.rivalLifeAfter) * 0.1;
+        var swing = score - baseScore;
+        var value = swing - card.cost * 0.35;
+        if (!best || value > best.value) {
+          best = { cardId: cardId, laneIdx: laneIdx, value: value, swing: swing,
+                   deal: after.deal, take: after.take, chainGain: chainGain,
+                   cardName: card.name, laneName: state.lanes[laneIdx].name };
+        }
+      }
+    });
+    if (!best || best.swing <= 0.5) return null;
+    best.text = 'Hint: ' + best.cardName + ' → ' + best.laneName +
+      (best.chainGain ? ' (CHAIN +' + best.chainGain + ')' : '') +
+      ' — forecast deal ' + best.deal + ' · take ' + best.take + '.';
+    return best;
   }
 
   // Rival AI: greedy over its face-up hand. Scores the reckoning swing each
@@ -294,10 +356,11 @@
     LANE_DEFS: LANE_DEFS, RIVALS: RIVALS, BOONS: BOONS, boonCount: boonCount,
     START_LIFE: START_LIFE, MAX_ROUNDS: MAX_ROUNDS,
     LANE_CAP: LANE_CAP, DAMAGE_CAP: DAMAGE_CAP, TIDE_BONUS: TIDE_BONUS,
-    FAVOUR_BONUS: FAVOUR_BONUS, HAND_CAP: HAND_CAP,
+    FAVOUR_BONUS: FAVOUR_BONUS, HAND_CAP: HAND_CAP, CHAIN_BONUS: CHAIN_BONUS,
     newGame: newGame, tideNow: tideNow, tideNext: tideNext, tideThen: tideThen,
     cardPower: cardPower, laneTotals: laneTotals, computeReckoning: computeReckoning,
     forecast: forecast, canPlay: canPlay, playCard: playCard, aiTakeTurn: aiTakeTurn,
+    chainBonus: chainBonus, bestHint: bestHint,
     endTurn: endTurn, energyForRound: energyForRound, drawCards: drawCards
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

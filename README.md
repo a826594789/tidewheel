@@ -21,6 +21,14 @@ if you end your turn now. The game is reading the table two rounds ahead —
 banking a STAR card because STAR is next round's tide, or spending it now
 because the face-up hand across the table can answer it.
 
+Two or more cards of one suit in the same lane form a **suit CHAIN**: every
+card past the first of that suit adds +3 (a pair +3, three of a suit +6),
+shown live in the lane margin and the FORECAST rail before you commit. Stuck?
+Press **H** (or the HINT button): a hint search tries every legal play
+against the same reckoning the FORECAST prints, selects the best swing for
+its energy, and honestly says "hold" when banking for the next tide beats
+every play.
+
 ## How to play
 
 - **30 lanterns** (life) for you, 24→38 across the five keepers, **6 cards**
@@ -33,8 +41,11 @@ because the face-up hand across the table can answer it.
   your turn now (before the Harbourmaster replies — his hand is readable, so
   you can predict the reply).
 - **Energy** grows 3 → 6 over the rounds; you draw 2 cards per round.
+- **Suit chains**: same suit, same lane — +3 per extra card (pair +3,
+  triple +6), for you and for the keeper.
 - Click a card, then a lane — or keys **1–9** select, **Q/W/E** play to a
-  lane, **Enter/Space** end turn, **A** card atlas, **R** restart, **M** mute.
+  lane, **H** hint search, **Enter/Space** end turn, **A** card atlas,
+  **R** restart, **M** mute.
 - At reckoning, each lane's excess power becomes damage (capped at 9 per
   lane). Cards then discard, except **Anchor** cards, which hold their lane.
 - Win a duel by sinking the keeper to 0 lanterns, or by holding more

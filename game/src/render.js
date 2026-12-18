@@ -179,7 +179,7 @@
         step('THEN', E.tideThen(state), '+3', '') +
       '</div>' +
       '<div class="wheel-wrap">' + wheelSVG(state) +
-        '<div class="wheel-note">Tide wheel turns <b>one suit per round</b>. Tide cards get <b>+3 power</b>; lane-favoured suits <b>+2</b>.</div></div>' +
+        '<div class="wheel-note">Tide wheel turns <b>one suit per round</b>. Tide <b>+3</b>, lane-favoured <b>+2</b>, same-suit <b>CHAIN +3</b> per extra card.</div></div>' +
       '<div class="fc-box"><div class="fc-title">IF YOU END YOUR TURN NOW</div>' + lanes +
         '<div class="fc-big"><div class="fc-cell deal"><div class="lab">YOU DEAL</div><div class="num">' + f.deal + '</div></div>' +
         '<div class="fc-cell take"><div class="lab">YOU TAKE</div><div class="num">' + f.take + '</div></div></div>' +
@@ -187,7 +187,7 @@
         '<div class="rail-sub" style="text-align:center">Before ' + esc(state.rivalDef.short) + ' replies — that hand is face up above. Read it.</div></div>' +
       '<div class="ledger">LEDGER · dealt <b>' + L.dealt + '</b> · taken <b>' + L.taken + '</b><br>' +
         'lanes won <b>' + L.lanesWon + '</b> · lost <b>' + L.lanesLost + '</b> · best margin <b>' + signed(L.bestMargin) + '</b></div>' +
-      '<div class="keys"><b>1–9</b> select card · <b>Q W E</b> play to lane<br><b>Enter</b> end turn · <b>A</b> atlas · <b>R</b> restart · <b>M</b> mute</div>';
+      '<div class="keys"><b>1–9</b> select · <b>Q W E</b> lane · <b>H</b> hint search<br><b>Enter</b> end turn · <b>A</b> atlas · <b>R</b> restart · <b>M</b> mute</div>';
   }
 
   function ladderHTML(state) {
@@ -205,7 +205,7 @@
       '<div class="cover-rule">' + RULE + '</div>' +
       '<div class="cover-chips"><span class="chip">48 CARDS · 4 SUITS</span><span class="chip">3 LANES</span>' +
       '<span class="chip">5-KEEPER CAMPAIGN</span><span class="chip">DRAFT A BOON AFTER EACH WIN</span>' +
-      '<span class="chip">NO HIDDEN INFORMATION</span></div>' + ladderHTML(state) + '</div>' +
+      '<span class="chip">SUIT CHAINS +3</span><span class="chip">HINT SEARCH (H)</span></div>' + ladderHTML(state) + '</div>' +
       '<div><button type="button" class="start-btn" data-action="start">START CAMPAIGN ▸</button>' +
       '<div class="start-note">keeper 1 of 5: ' + esc(E.RIVALS[0].name) + ' · A = card atlas</div></div></div>';
   }
@@ -215,6 +215,7 @@
       '<div class="top-stat"><div class="lab">ROUND</div><div class="val">' + state.round + ' / ' + E.MAX_ROUNDS + '</div></div>' +
       '<div class="top-stat"><div class="lab">TIDE NOW</div><div class="val" style="color:' + SUIT[E.tideNow(state)].color + '">' +
         SUIT[E.tideNow(state)].glyph + ' ' + SUIT[E.tideNow(state)].name + ' +3</div></div>' +
+      '<button type="button" class="tool-btn hint-btn" data-action="hint">✦ HINT (H)</button>' +
       '<button type="button" class="tool-btn" data-action="atlas">▦ ATLAS (A)</button>' +
       '<button type="button" class="tool-btn" data-action="restart">↻ RESTART (R)</button>' +
       '<button type="button" class="tool-btn" data-action="mute">' + (ui.muted ? '🔇 MUTED' : '🔊 SOUND') + ' (M)</button>';
@@ -246,8 +247,10 @@
       var su = SUIT[lane.favour], fl = f.lanes[i];
       var playable = ui.selected && E.canPlay(state, 'player', ui.selected, i) === null;
       var mcls = fl.margin > 0 ? 'pos' : fl.margin < 0 ? 'neg' : 'zero';
-      var mtext = fl.margin > 0 ? 'you lead ' + signed(fl.margin) + ' → deal ' + fl.deal
-        : fl.margin < 0 ? 'rival leads ' + signed(fl.margin) + ' → take ' + fl.take : 'lane tied — no damage';
+      var chainNote = (fl.chainPlayer ? ' · your CHAIN +' + fl.chainPlayer : '') +
+        (fl.chainRival ? ' · rival CHAIN +' + fl.chainRival : '');
+      var mtext = (fl.margin > 0 ? 'you lead ' + signed(fl.margin) + ' → deal ' + fl.deal
+        : fl.margin < 0 ? 'rival leads ' + signed(fl.margin) + ' → take ' + fl.take : 'lane tied — no damage') + chainNote;
       function side(ids, empty) {
         return ids.length ? ids.map(function (id) { return laneCard(state, id, i); }).join('')
           : '<div class="lane-empty">' + esc(empty) + '</div>';
@@ -284,6 +287,7 @@
     var last = state.log[state.log.length - 1] || '';
     var hint = state.phase === 'over' ? 'Duel over — draft a boon to face the next keeper, R restarts the campaign, A atlas'
       : ui.screen === 'title' ? 'Press START CAMPAIGN — keeper 1 is dealt, both hands face up'
+      : ui.hint ? ui.hint
       : ui.selected ? 'Selected ' + CARD[ui.selected].name + ' — now click a glowing lane (Q/W/E)'
       : 'Round ' + state.round + ': tide ' + SUIT[E.tideNow(state)].name + ' +3 now, ' +
         SUIT[E.tideNext(state)].name + ' next. Spend energy or bank cards for the turn of the wheel.';
@@ -302,7 +306,8 @@
     }).join('');
     return '<div class="atlas"><div class="atlas-head"><div class="atlas-title">CARD ATLAS</div>' +
       '<div class="atlas-sub">All <b>48 cards</b> — 4 suits × 12 ranks, every name unique. Cost is the gold orb, power the big number. ' +
-      'Tide suit +3, lane-favoured suit +2, lane damage capped at 9. Both players draw from this same set; both hands stay face up. ' +
+      'Tide suit +3, lane-favoured suit +2, same-suit CHAIN +3 per extra card in a lane, lane damage capped at 9. ' +
+      'Press H for a hint search over every legal play. Both players draw from this same set; both hands stay face up. ' +
       'Campaign: five keepers (24→27→30→34→38 lanterns), early keepers start one energy short, draft one of three boons after each win ' +
       '(+4 lanterns / wider opening hand / +1 energy, stacking), and whoever trails by 6+ lanterns draws an extra card (lantern mercy).</div>' +
       '<button type="button" class="tool-btn" data-action="close-overlay">✕ CLOSE (A / Esc)</button></div>' +
