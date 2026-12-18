@@ -183,24 +183,35 @@
       '<div class="fc-box"><div class="fc-title">IF YOU END YOUR TURN NOW</div>' + lanes +
         '<div class="fc-big"><div class="fc-cell deal"><div class="lab">YOU DEAL</div><div class="num">' + f.deal + '</div></div>' +
         '<div class="fc-cell take"><div class="lab">YOU TAKE</div><div class="num">' + f.take + '</div></div></div>' +
-        '<div class="fc-lives">Lanterns after reckoning<br><b>' + f.playerLifeAfter + '</b> you &nbsp;·&nbsp; <b>' + f.rivalLifeAfter + '</b> Harbourmaster</div>' +
-        '<div class="rail-sub" style="text-align:center">Before the Harbourmaster replies — his hand is face up above. Read it.</div></div>' +
+        '<div class="fc-lives">Lanterns after reckoning<br><b>' + f.playerLifeAfter + '</b> you &nbsp;·&nbsp; <b>' + f.rivalLifeAfter + '</b> ' + esc(state.rivalDef.short) + '</div>' +
+        '<div class="rail-sub" style="text-align:center">Before ' + esc(state.rivalDef.short) + ' replies — that hand is face up above. Read it.</div></div>' +
       '<div class="ledger">LEDGER · dealt <b>' + L.dealt + '</b> · taken <b>' + L.taken + '</b><br>' +
         'lanes won <b>' + L.lanesWon + '</b> · lost <b>' + L.lanesLost + '</b> · best margin <b>' + signed(L.bestMargin) + '</b></div>' +
       '<div class="keys"><b>1–9</b> select card · <b>Q W E</b> play to lane<br><b>Enter</b> end turn · <b>A</b> atlas · <b>R</b> restart · <b>M</b> mute</div>';
   }
 
-  function renderCover() {
+  function ladderHTML(state) {
+    var beaten = state.rivalIdx + (state.phase === 'over' && state.winner === 'player' ? 1 : 0);
+    return '<div class="ladder">' + E.RIVALS.map(function (r, i) {
+      var cls = i < beaten ? 'done' : i === state.rivalIdx ? 'now' : '';
+      var mark = i < beaten ? '✓ ' : (i + 1) + ' ';
+      return '<span class="rung ' + cls + '" title="' + esc(r.name + ' — ' + r.note) + '">' + mark +
+        esc(r.short.toUpperCase()) + ' ' + r.life + '🏮</span>';
+    }).join('<span class="rung-arrow">▸</span>') + '</div>';
+  }
+  function renderCover(state) {
     return '<div class="cover-inner"><div class="cover-main">' +
       '<div class="cover-title">TIDEWHEEL</div>' +
       '<div class="cover-rule">' + RULE + '</div>' +
       '<div class="cover-chips"><span class="chip">48 CARDS · 4 SUITS</span><span class="chip">3 LANES</span>' +
-      '<span class="chip">30 LANTERNS EACH</span><span class="chip">10 ROUNDS</span><span class="chip">NO HIDDEN INFORMATION</span></div></div>' +
-      '<div><button type="button" class="start-btn" data-action="start">START DUEL ▸</button>' +
-      '<div class="start-note">vs The Harbourmaster · A = card atlas</div></div></div>';
+      '<span class="chip">5-KEEPER CAMPAIGN</span><span class="chip">DRAFT A BOON AFTER EACH WIN</span>' +
+      '<span class="chip">NO HIDDEN INFORMATION</span></div>' + ladderHTML(state) + '</div>' +
+      '<div><button type="button" class="start-btn" data-action="start">START CAMPAIGN ▸</button>' +
+      '<div class="start-note">keeper 1 of 5: ' + esc(E.RIVALS[0].name) + ' · A = card atlas</div></div></div>';
   }
   function renderTopbar(state, ui) {
     return '<div class="brand">TIDEWHEEL</div><div class="brand-rule">' + RULE + '</div><div class="spacer"></div>' +
+      '<div class="top-stat"><div class="lab">KEEPER</div><div class="val">' + (state.rivalIdx + 1) + ' / ' + E.RIVALS.length + '</div></div>' +
       '<div class="top-stat"><div class="lab">ROUND</div><div class="val">' + state.round + ' / ' + E.MAX_ROUNDS + '</div></div>' +
       '<div class="top-stat"><div class="lab">TIDE NOW</div><div class="val" style="color:' + SUIT[E.tideNow(state)].color + '">' +
         SUIT[E.tideNow(state)].glyph + ' ' + SUIT[E.tideNow(state)].name + ' +3</div></div>' +
@@ -209,8 +220,9 @@
       '<button type="button" class="tool-btn" data-action="mute">' + (ui.muted ? '🔇 MUTED' : '🔊 SOUND') + ' (M)</button>';
   }
   function renderRival(state) {
-    return '<div class="zone-head"><span class="zone-name rival">⚓ THE HARBOURMASTER</span>' +
-      '<span class="zone-note">his hand is face up — every card readable, nothing hidden</span><span class="spacer"></span>' +
+    return '<div class="zone-head"><span class="zone-name rival">⚓ ' + esc(state.rivalDef.name) + '</span>' +
+      '<span class="zone-note">keeper ' + (state.rivalIdx + 1) + ' of ' + E.RIVALS.length + ' · ' +
+      esc(state.rivalDef.note) + ' · hand face up</span><span class="spacer"></span>' +
       '<span class="zone-note">energy</span>' + pips(state.rival.energy, state.rival.maxEnergy) +
       '<span class="zone-note">deck ' + state.rival.deck.length + '</span>' +
       '<span class="life-pill">🏮 ' + state.rival.life + ' lanterns</span></div>' +
@@ -238,34 +250,40 @@
         : fl.margin < 0 ? 'rival leads ' + signed(fl.margin) + ' → take ' + fl.take : 'lane tied — no damage';
       function side(ids, empty) {
         return ids.length ? ids.map(function (id) { return laneCard(state, id, i); }).join('')
-          : '<div class="lane-empty">' + empty + '</div>';
+          : '<div class="lane-empty">' + esc(empty) + '</div>';
       }
       return '<div class="lane' + (playable ? ' playable' : '') + '" data-lane="' + i + '">' +
         '<div class="lane-head"><span class="lane-name">' + lane.name + '</span>' +
         '<span class="lane-favour" style="color:' + su.pale + ';border-color:' + su.color + '">' + su.glyph + ' ' + su.name + ' +2</span>' +
         '<span class="lane-totals"><span class="pos">' + fl.player + '</span><span class="vs">vs</span><span class="neg">' + fl.rival + '</span></span></div>' +
         '<div class="lane-margin ' + mcls + '">' + mtext + (playable ? ' · click to play here [' + 'QWE'[i] + ']' : '') + '</div>' +
-        '<div class="lane-side rival-side">' + side(lane.rival, 'Harbourmaster has played nothing here yet') + '</div>' +
+        '<div class="lane-side rival-side">' + side(lane.rival, state.rivalDef.short + ' has played nothing here yet') + '</div>' +
         '<div class="lane-divider">⚔ RECKONING LINE ⚔</div>' +
         '<div class="lane-side">' + side(lane.player, playable ? '▸ play the selected card here' : 'your side — empty') + '</div></div>';
     }).join('');
   }
   function renderPlayer(state, ui) {
     var f = E.forecast(state);
+    var boonNote = state.boons.length
+      ? 'boons drafted: ' + state.boons.map(function (id) {
+          return E.BOONS.filter(function (b) { return b.id === id; })[0].glyph;
+        }).join(' ') + ' (' + state.boons.length + ')'
+      : 'click a card, then a lane (or 1–9 then Q/W/E)';
     return '<div class="zone-head"><span class="zone-name you">🏮 YOU — LANTERN KEEPER</span>' +
-      '<span class="zone-note">click a card, then a lane (or 1–9 then Q/W/E)</span><span class="spacer"></span>' +
+      '<span class="zone-note">' + boonNote + '</span><span class="spacer"></span>' +
       '<span class="zone-note">energy</span>' + pips(state.player.energy, state.player.maxEnergy) +
       '<span class="zone-note">deck ' + state.player.deck.length + ' · discard ' + state.player.discard.length + '</span>' +
       '<span class="life-pill">🏮 ' + state.player.life + ' lanterns</span></div>' +
       '<div class="hand">' +
       state.player.hand.map(function (id, i) { return handCard(state, id, i, ui); }).join('') +
       '<button type="button" class="end-btn" data-action="end" ' + (state.phase !== 'play' || ui.screen === 'title' ? 'disabled' : '') +
-      '>END TURN ▸<small>forecast: deal ' + f.deal + ' · take ' + f.take + '<br>then he replies</small></button></div>';
+      '>END TURN ▸<small>forecast: deal ' + f.deal + ' · take ' + f.take + '<br>then ' +
+      esc(state.rivalDef.short) + ' replies</small></button></div>';
   }
   function renderBottom(state, ui) {
     var last = state.log[state.log.length - 1] || '';
-    var hint = state.phase === 'over' ? 'Duel over — press R or PLAY AGAIN for a new deal, A for the atlas'
-      : ui.screen === 'title' ? 'Press START DUEL — the table is already dealt, both hands face up'
+    var hint = state.phase === 'over' ? 'Duel over — draft a boon to face the next keeper, R restarts the campaign, A atlas'
+      : ui.screen === 'title' ? 'Press START CAMPAIGN — keeper 1 is dealt, both hands face up'
       : ui.selected ? 'Selected ' + CARD[ui.selected].name + ' — now click a glowing lane (Q/W/E)'
       : 'Round ' + state.round + ': tide ' + SUIT[E.tideNow(state)].name + ' +3 now, ' +
         SUIT[E.tideNext(state)].name + ' next. Spend energy or bank cards for the turn of the wheel.';
@@ -285,18 +303,24 @@
     return '<div class="atlas"><div class="atlas-head"><div class="atlas-title">CARD ATLAS</div>' +
       '<div class="atlas-sub">All <b>48 cards</b> — 4 suits × 12 ranks, every name unique. Cost is the gold orb, power the big number. ' +
       'Tide suit +3, lane-favoured suit +2, lane damage capped at 9. Both players draw from this same set; both hands stay face up. ' +
-      'The Harbourmaster starts rounds 1–2 one energy short, and whoever trails by 6+ lanterns draws an extra card (lantern mercy).</div>' +
+      'Campaign: five keepers (24→27→30→34→38 lanterns), early keepers start one energy short, draft one of three boons after each win ' +
+      '(+4 lanterns / wider opening hand / +1 energy, stacking), and whoever trails by 6+ lanterns draws an extra card (lantern mercy).</div>' +
       '<button type="button" class="tool-btn" data-action="close-overlay">✕ CLOSE (A / Esc)</button></div>' +
       '<div class="atlas-grid">' + cards + '</div></div>';
   }
   function renderReckoning(state) {
     var win = state.winner === 'player', draw = state.winner === 'draw', L = state.ledger;
     var title = draw ? 'DRAW' : win ? 'VICTORY' : 'DEFEAT';
-    var sub = draw ? 'Both harbours still lit after ' + state.round + ' rounds — ' + state.player.life + ' lanterns each.'
-      : win ? 'The Harbourmaster\'s lanterns go dark, ' + state.player.life + ' to ' + state.rival.life +
-              '. You read his face-up hand and the turning tide better than he did.'
+    var lastKeeper = state.rivalIdx >= E.RIVALS.length - 1;
+    var sub = draw ? 'Both harbours still lit after ' + state.round + ' rounds — ' + state.player.life +
+              ' lanterns each. ' + esc(state.rivalDef.name) + ' holds the harbour; duel again.'
+      : win && lastKeeper ? 'THE HARBOURMASTER\'s lanterns go dark, ' + state.player.life + ' to ' + state.rival.life +
+              '. All five keepers beaten — the tidewheel is yours.'
+      : win ? esc(state.rivalDef.name) + '\'s lanterns go dark, ' + state.player.life + ' to ' + state.rival.life +
+              '. Keeper ' + (state.rivalIdx + 1) + ' of ' + E.RIVALS.length + ' falls. Draft one boon, then face ' +
+              esc(E.RIVALS[state.rivalIdx + 1].name) + ' (' + E.RIVALS[state.rivalIdx + 1].life + ' lanterns).'
       : 'Your lanterns go dark, ' + state.player.life + ' to ' + state.rival.life +
-              '. The wheel turns again — forecast the next tide earlier.';
+              '. The wheel turns again — forecast the next tide earlier. Your drafted boons stay with you.';
     function cell(lab, val) { return '<div class="reck-cell"><div class="lab">' + lab + '</div><div class="val">' + val + '</div></div>'; }
     return '<div class="reckoning' + (win || draw ? '' : ' defeat') + '">' +
       '<div class="reck-title">' + title + '</div><div class="reck-sub">' + sub + '</div>' +
@@ -308,7 +332,17 @@
         cell('BEST LANE MARGIN', signed(L.bestMargin)) +
         cell('FINAL TIDE', SUIT[E.tideNow(state)].name) +
         cell('NEXT TIDE (UNPLAYED)', SUIT[E.tideNext(state)].name) +
-      '</div><button type="button" class="again-btn" data-action="restart">↻ PLAY AGAIN (R)</button>' +
+      '</div>' + ladderHTML(state) +
+      (win && !lastKeeper
+        ? '<div class="draft-title">DRAFT ONE BOON — IT STACKS FOR EVERY REMAINING KEEPER</div><div class="draft">' +
+          E.BOONS.map(function (b) {
+            var owned = E.boonCount(state.boons, b.id);
+            return '<button type="button" class="boon" data-boon="' + b.id + '">' +
+              '<span class="boon-glyph">' + b.glyph + '</span><span class="boon-name">' + b.name + '</span>' +
+              '<span class="boon-text">' + b.text + (owned ? ' · already drafted ×' + owned : '') + '</span></button>';
+          }).join('') + '</div>'
+        : '<button type="button" class="again-btn" data-action="' + (win ? 'restart' : 'retry') + '">' +
+          (win ? '↻ NEW CAMPAIGN (R)' : '↻ RETRY THIS KEEPER') + '</button>') +
       '<div class="start-note" style="color:#b9c8e8;margin-top:9px">Both hands face up. The trump suit rotates every round.</div></div>';
   }
   function lanternStrings() {

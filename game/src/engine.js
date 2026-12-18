@@ -14,6 +14,35 @@
   var START_LIFE = 30, HAND_START = 6, DRAW_PER_ROUND = 2, HAND_CAP = 9;
   var MAX_ROUNDS = 10, LANE_CAP = 3, DAMAGE_CAP = 9, TIDE_BONUS = 3, FAVOUR_BONUS = 2;
 
+  // Campaign ladder: five keepers, each harder than the last. `handicap`
+  // is how many opening rounds the keeper plays one energy short;
+  // `skill` is how little the AI discounts a card's cost when it values
+  // a play — later keepers spend energy far more efficiently.
+  var RIVALS = [
+    { name: 'PIP THE LANTERN BOY', short: 'Pip', life: 24, handicap: 2, skill: 0.55,
+      note: 'learns the wheel with you — 24 lanterns, one energy short in rounds 1–2' },
+    { name: 'SISTER BRINE', short: 'Sister Brine', life: 27, handicap: 1, skill: 0.45,
+      note: 'reads the TIDE forecast first — 27 lanterns, short in round 1' },
+    { name: 'THE THORN GARDENER', short: 'the Thorn Gardener', life: 30, handicap: 1, skill: 0.35,
+      note: 'banks THORN for its tide — 30 lanterns, short in round 1' },
+    { name: 'MADAME STARLING', short: 'Madame Starling', life: 34, handicap: 0, skill: 0.22,
+      note: 'full energy from round 1 — 34 lanterns, no handicap' },
+    { name: 'THE HARBOURMASTER', short: 'the Harbourmaster', life: 38, handicap: 0, skill: 0.12,
+      note: 'the final keeper — 38 lanterns, full energy, no mercy' }
+  ];
+  // Draft boons: after each keeper falls, pick one of three. They stack.
+  var BOONS = [
+    { id: 'lanterns', name: 'FOUR MORE LANTERNS', glyph: '🏮',
+      text: '+4 lanterns at the start of every remaining duel' },
+    { id: 'hand', name: 'WIDER OPENING HAND', glyph: '🃏',
+      text: 'start every remaining duel with one extra card face up' },
+    { id: 'energy', name: 'EARLIER TIDE', glyph: '⚡',
+      text: '+1 energy every round of every remaining duel' }
+  ];
+  function boonCount(boons, id) {
+    return (boons || []).filter(function (b) { return b === id; }).length;
+  }
+
   function rand(state) { // mulberry32, state carried in the game state
     state.rng = (state.rng + 0x6D2B79F5) >>> 0;
     var t = state.rng;
@@ -30,10 +59,10 @@
   }
   function energyForRound(round) { return Math.min(6, 3 + Math.floor((round - 1) / 2)); }
 
-  function newSide(state) {
+  function newSide(state, life, handSize) {
     var deck = shuffle(state, CARDS.map(function (c) { return c.id; }));
-    var side = { life: START_LIFE, hand: [], deck: deck, discard: [], energy: 0, maxEnergy: 0 };
-    drawCards(state, side, HAND_START);
+    var side = { life: life, maxLife: life, hand: [], deck: deck, discard: [], energy: 0, maxEnergy: 0 };
+    drawCards(state, side, handSize);
     return side;
   }
   function drawCards(state, side, n) {
@@ -49,9 +78,12 @@
     return drawn;
   }
 
-  function newGame(seed) {
+  function newGame(seed, rivalIdx, boons) {
+    var idx = Math.max(0, Math.min(RIVALS.length - 1, rivalIdx || 0));
+    var rivalDef = RIVALS[idx];
     var state = {
       seed: seed >>> 0, rng: (seed >>> 0) || 1,
+      rivalIdx: idx, rivalDef: rivalDef, boons: (boons || []).slice(),
       round: 1, phase: 'play', winner: null,
       tideSeq: [], tideIndex: 0,
       lanes: LANE_DEFS.map(function (d) {
@@ -63,13 +95,20 @@
     // Tide sequence: shuffled suit order, repeated — always fully forecastable.
     var order = shuffle(state, SUITS.map(function (s) { return s.id; }));
     for (var r = 0; r < MAX_ROUNDS + 3; r++) state.tideSeq.push(order[r % 4]);
-    state.player = newSide(state);
-    state.rival = newSide(state);
-    state.player.maxEnergy = state.player.energy = energyForRound(1);
-    // Opening handicap: the Harbourmaster starts one energy short, so a
-    // new keeper can establish a lane before his full hand comes online.
-    state.rival.maxEnergy = state.rival.energy = energyForRound(1) - 1;
-    log(state, 'Round 1 — tide is ' + tideNow(state).toUpperCase() + ' (+' + TIDE_BONUS + '). Both hands face up.');
+    state.player = newSide(state,
+      START_LIFE + 4 * boonCount(state.boons, 'lanterns'),
+      Math.min(HAND_CAP, HAND_START + boonCount(state.boons, 'hand')));
+    state.rival = newSide(state, rivalDef.life, HAND_START);
+    state.player.maxEnergy = state.player.energy =
+      energyForRound(1) + boonCount(state.boons, 'energy');
+    // Opening handicap: early keepers start one energy short, so a new
+    // player can establish a lane before their full hand comes online.
+    // Madame Starling and the Harbourmaster play at full strength.
+    state.rival.maxEnergy = state.rival.energy =
+      energyForRound(1) - (rivalDef.handicap >= 1 ? 1 : 0);
+    log(state, 'Keeper ' + (idx + 1) + ' of ' + RIVALS.length + ': ' + rivalDef.name +
+      ' (' + rivalDef.life + ' lanterns). Round 1 — tide is ' +
+      tideNow(state).toUpperCase() + ' (+' + TIDE_BONUS + '). Both hands face up.');
     return state;
   }
   function log(state, msg) { state.log.push(msg); if (state.log.length > 40) state.log.shift(); }
@@ -128,8 +167,8 @@
     return {
       lanes: lanes, deal: deal, take: take, burnPlayer: burnP, burnRival: burnR,
       mendPlayer: mendP, mendRival: mendR,
-      playerLifeAfter: Math.max(0, Math.min(START_LIFE, state.player.life - take + mendP)),
-      rivalLifeAfter: Math.max(0, Math.min(START_LIFE, state.rival.life - deal + mendR)),
+      playerLifeAfter: Math.max(0, Math.min(state.player.maxLife, state.player.life - take + mendP)),
+      rivalLifeAfter: Math.max(0, Math.min(state.rival.maxLife, state.rival.life - deal + mendR)),
       drawPlayer: countAbility('player', 'draw'), drawRival: countAbility('rival', 'draw')
     };
   }
@@ -152,7 +191,7 @@
     side.energy -= card.cost;
     state.lanes[laneIdx][sideKey].push(cardId);
     if (sideKey === 'player') state.ledger.cardsPlayed++;
-    log(state, (sideKey === 'player' ? 'You play ' : 'Harbourmaster plays ') +
+    log(state, (sideKey === 'player' ? 'You play ' : state.rivalDef.short + ' plays ') +
       card.name + ' → ' + state.lanes[laneIdx].name + ' (' +
       cardPower(state, cardId, laneIdx).total + ').');
     return { ok: true };
@@ -177,7 +216,7 @@
           state.lanes[laneIdx].rival.pop();
           var score = (after.take - after.deal) + (after.rivalLifeAfter - after.playerLifeAfter) * 0.1;
           var gain = score - baseScore;
-          var value = gain - card.cost * 0.35;
+          var value = gain - card.cost * state.rivalDef.skill;
           if (state.round <= 2 && card.cost >= 4 && gain < 7) value -= 3; // save the big one
           if (!best || value > best.value) best = { cardId: cardId, laneIdx: laneIdx, value: value, gain: gain };
         }
@@ -187,7 +226,7 @@
       if (!res.ok) break;
       played.push(best.cardId);
     }
-    if (!played.length) log(state, 'Harbourmaster holds — saving energy for the next tide.');
+    if (!played.length) log(state, state.rivalDef.short + ' holds — saving energy for the next tide.');
     return played;
   }
 
@@ -221,18 +260,19 @@
       state.phase = 'over';
       state.winner = state.player.life === state.rival.life ? 'draw'
         : (state.player.life > state.rival.life ? 'player' : 'rival');
-      log(state, state.winner === 'player' ? 'The Harbourmaster\'s lanterns go dark. You win.'
-        : state.winner === 'rival' ? 'Your lanterns go dark. The Harbourmaster wins.'
-        : 'Both harbours still lit. A draw.');
+      log(state, state.winner === 'player'
+          ? state.rivalDef.name + '\'s lanterns go dark. Keeper ' + (state.rivalIdx + 1) + ' falls.'
+          : state.winner === 'rival' ? 'Your lanterns go dark. ' + state.rivalDef.name + ' wins.'
+          : 'Both harbours still lit. A draw.');
       return { ok: true, aiPlayed: aiPlayed, reckoning: rec, over: true };
     }
     state.round++;
     state.tideIndex++;
     var e = energyForRound(state.round);
-    state.player.maxEnergy = state.player.energy = e;
-    // The one-energy handicap covers round 2 as well; from round 3 the
-    // Harbourmaster plays at full strength and the duel is even.
-    var rivalE = state.round <= 2 ? e - 1 : e;
+    state.player.maxEnergy = state.player.energy = e + boonCount(state.boons, 'energy');
+    // Early keepers stay one energy short for their handicap rounds;
+    // after that they play at full strength and the duel is even.
+    var rivalE = state.round <= state.rivalDef.handicap ? e - 1 : e;
     state.rival.maxEnergy = state.rival.energy = rivalE;
     // Lantern mercy: a keeper trailing by six or more lanterns draws one
     // extra card, so a bad opening tide cannot snowball into a dead game.
@@ -243,7 +283,7 @@
     drawCards(state, state.rival, DRAW_PER_ROUND + rec.drawRival + mercyRival);
     if (mercyPlayer) log(state, 'Lantern mercy — trailing by ' +
       (state.rival.life - state.player.life) + ', you draw an extra card.');
-    if (mercyRival) log(state, 'Lantern mercy — the Harbourmaster trails by ' +
+    if (mercyRival) log(state, 'Lantern mercy — ' + state.rivalDef.short + ' trails by ' +
       (state.player.life - state.rival.life) + ' and draws an extra card.');
     log(state, 'Round ' + state.round + ' — tide turns to ' + tideNow(state).toUpperCase() +
       ' (+' + TIDE_BONUS + '), next ' + tideNext(state).toUpperCase() + '. Energy ' + e + '.');
@@ -251,7 +291,8 @@
   }
 
   var api = {
-    LANE_DEFS: LANE_DEFS, START_LIFE: START_LIFE, MAX_ROUNDS: MAX_ROUNDS,
+    LANE_DEFS: LANE_DEFS, RIVALS: RIVALS, BOONS: BOONS, boonCount: boonCount,
+    START_LIFE: START_LIFE, MAX_ROUNDS: MAX_ROUNDS,
     LANE_CAP: LANE_CAP, DAMAGE_CAP: DAMAGE_CAP, TIDE_BONUS: TIDE_BONUS,
     FAVOUR_BONUS: FAVOUR_BONUS, HAND_CAP: HAND_CAP,
     newGame: newGame, tideNow: tideNow, tideNext: tideNext, tideThen: tideThen,

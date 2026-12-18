@@ -6,17 +6,25 @@
 
 **Both hands face up. The trump suit rotates every round — forecast the next tide, win the lanes, sink the rival.**
 
-TIDEWHEEL is an open-information lane-duel card game against The Harbourmaster.
-There is no hidden information at all: his hand sits face up at the top of the
-table, the trump ("tide") suit rotates one step every round along a fully
-shown chain, and a live FORECAST panel computes exactly what happens if you
-end your turn now. The game is reading the table two rounds ahead — banking a
-STAR card because STAR is next round's tide, or spending it now because his
-face-up hand can answer it.
+TIDEWHEEL is an open-information lane-duel card game played as a five-keeper
+campaign: Pip the Lantern Boy (24 lanterns) → Sister Brine (27) → the Thorn
+Gardener (30) → Madame Starling (34) → the Harbourmaster (38). Early keepers
+start one energy short; the last two play at full strength with sharper AI.
+After each keeper falls you draft one of three boons — +4 lanterns, a wider
+opening hand, or +1 energy every round — and boons stack for the rest of the
+campaign. Lose and you retry the same keeper with your boons kept.
+
+There is no hidden information at all: the keeper's hand sits face up at the
+top of the table, the trump ("tide") suit rotates one step every round along
+a fully shown chain, and a live FORECAST panel computes exactly what happens
+if you end your turn now. The game is reading the table two rounds ahead —
+banking a STAR card because STAR is next round's tide, or spending it now
+because the face-up hand across the table can answer it.
 
 ## How to play
 
-- **30 lanterns** (life) each, **6 cards** in hand each — both hands face up.
+- **30 lanterns** (life) for you, 24→38 across the five keepers, **6 cards**
+  in hand each — both hands face up. Draft a boon after each win (they stack).
 - **3 lanes**: LANTERN ROW (EMBER favoured +2), HARBOUR (TIDE +2), SHRINE
   (STAR +2). Up to 3 cards per side per lane.
 - **The tide wheel**: one suit is trump each round; tide cards get **+3
@@ -29,8 +37,8 @@ face-up hand can answer it.
   lane, **Enter/Space** end turn, **A** card atlas, **R** restart, **M** mute.
 - At reckoning, each lane's excess power becomes damage (capped at 9 per
   lane). Cards then discard, except **Anchor** cards, which hold their lane.
-- Win by sinking the Harbourmaster to 0 lanterns, or by holding more
-  lanterns after round 10.
+- Win a duel by sinking the keeper to 0 lanterns, or by holding more
+  lanterns after round 10. Beat all five keepers to win the campaign.
 
 ## The cards
 
@@ -53,9 +61,10 @@ Press **A** in game for the full 48-card atlas.
 
 ## Screens
 
-Title screen over the dealt table (both hands + FORECAST chain visible),
-the duel table, the 48-card atlas, and victory/defeat reckonings with a full
-ledger (damage dealt/taken, lanes won/lost, best lane margin, rounds).
+Title screen over the dealt table (both hands, FORECAST chain and the
+five-keeper ladder visible), the duel table, the 48-card atlas, and
+victory/defeat reckonings with a full ledger (damage dealt/taken, lanes
+won/lost, best lane margin, rounds) plus the draft-a-boon choice.
 Deterministic staged states for screenshots: `?stage=cover|duel|atlas|victory|defeat`.
 
 ## Run it

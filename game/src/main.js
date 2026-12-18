@@ -5,6 +5,8 @@
   var params = new URLSearchParams(location.search);
   var stage = params.get('stage') || '';
   var state, ui = { screen: 'title', selected: null, overlay: null, muted: false, toast: '' };
+  // Campaign progress lives across duels: which keeper, boons drafted.
+  var campaign = { rivalIdx: 0, boons: [] };
 
   function $(id) { return document.getElementById(id); }
   function fit() {
@@ -15,7 +17,13 @@
 
   // ---- deterministic staged states (real engine states, seeded) ----
   function staged(kind) {
-    var s = E.newGame(20261218);
+    // Cover/atlas: keeper 1 dealt. Duel: keeper 3 with two boons drafted.
+    // Victory: keeper 2 just fell, draft choice open. Defeat: keeper 5.
+    var idx = kind === 'duel' ? 2 : kind === 'victory' ? 1 : kind === 'defeat' ? 4 : 0;
+    var boons = kind === 'duel' ? ['lanterns', 'energy']
+      : kind === 'victory' ? ['hand'] : kind === 'defeat' ? ['lanterns', 'hand', 'energy', 'lanterns'] : [];
+    var s = E.newGame(20261218, idx, boons);
+    campaign = { rivalIdx: idx, boons: boons.slice() };
     function setHands(p, r) {
       s.player.hand = p.slice(); s.rival.hand = r.slice();
       s.player.deck = s.player.deck.filter(function (id) { return p.indexOf(id) < 0; });
@@ -24,9 +32,9 @@
     if (kind === 'cover' || kind === 'atlas') {
       s.tideSeq = ['ember', 'tide', 'thorn', 'star', 'ember', 'tide', 'thorn', 'star', 'ember', 'tide', 'thorn', 'star', 'ember'];
       s.tideIndex = 0; s.round = 1;
-      s.player.life = 30; s.rival.life = 30;
+      s.player.life = 30; s.rival.life = 24; // Pip the Lantern Boy, keeper 1
       s.player.maxEnergy = 3; s.player.energy = 2;
-      s.rival.maxEnergy = 3; s.rival.energy = 3;
+      s.rival.maxEnergy = 2; s.rival.energy = 2; // Pip's opening handicap
       setHands(['ember-8', 'tide-5', 'thorn-11', 'star-4', 'ember-3', 'tide-10'],
                ['tide-9', 'ember-6', 'star-12', 'thorn-4', 'tide-2', 'ember-10']);
       s.lanes[0].player = ['ember-4']; s.lanes[0].rival = ['thorn-5'];
@@ -66,13 +74,13 @@
   }
 
   function newDuel(seed) {
-    state = E.newGame(seed || (Date.now() % 2147483647));
+    state = E.newGame(seed || (Date.now() % 2147483647), campaign.rivalIdx, campaign.boons);
     ui.selected = null; ui.overlay = null;
   }
   function render() {
     document.body.dataset.screen = ui.screen;
     $('rail').innerHTML = R.renderRail(state);
-    $('cover').innerHTML = R.renderCover();
+    $('cover').innerHTML = R.renderCover(state);
     $('topbar').innerHTML = R.renderTopbar(state, ui);
     $('rivalZone').className = 'zone';
     $('rivalZone').innerHTML = R.renderRival(state);
@@ -130,9 +138,30 @@
     ui.screen = 'play'; ui.overlay = null; A.select(); render();
   }
   function restart() {
+    campaign = { rivalIdx: 0, boons: [] };
     newDuel();
     ui.screen = 'play';
-    toast('New duel dealt — both hands face up. Tide is ' + C.SUIT_BY_ID[E.tideNow(state)].name + ' +3.');
+    toast('New campaign — keeper 1 of 5: ' + E.RIVALS[0].name + '. Both hands face up, tide is ' +
+      C.SUIT_BY_ID[E.tideNow(state)].name + ' +3.');
+    render();
+  }
+  function retryKeeper() {
+    newDuel(); // same keeper, drafted boons kept
+    ui.screen = 'play';
+    toast('Again vs ' + state.rivalDef.name + ' — boons kept (' + campaign.boons.length + ' drafted).');
+    render();
+  }
+  function draftBoon(boonId) {
+    if (state.phase !== 'over' || state.winner !== 'player') return;
+    if (campaign.rivalIdx >= E.RIVALS.length - 1) return;
+    campaign.boons.push(boonId);
+    campaign.rivalIdx++;
+    var boon = E.BOONS.filter(function (b) { return b.id === boonId; })[0];
+    newDuel();
+    ui.screen = 'play';
+    A.win();
+    toast('Drafted ' + boon.name + ' — keeper ' + (campaign.rivalIdx + 1) + ' of 5: ' +
+      state.rivalDef.name + ' (' + state.rivalDef.life + ' lanterns).');
     render();
   }
   function toggleAtlas() {
@@ -141,6 +170,8 @@
   }
 
   document.addEventListener('click', function (ev) {
+    var boonBtn = ev.target.closest('[data-boon]');
+    if (boonBtn) { draftBoon(boonBtn.dataset.boon); return; }
     var cardBtn = ev.target.closest('[data-play-card]');
     if (cardBtn) { selectCard(cardBtn.dataset.playCard); return; }
     var lane = ev.target.closest('[data-lane]');
@@ -151,6 +182,7 @@
     if (a === 'start') start();
     else if (a === 'end') endTurn();
     else if (a === 'restart') restart();
+    else if (a === 'retry') retryKeeper();
     else if (a === 'atlas') toggleAtlas();
     else if (a === 'close-overlay') { ui.overlay = state.phase === 'over' ? 'reckoning' : null; render(); }
     else if (a === 'mute') { ui.muted = A.toggleMute(); render(); }
