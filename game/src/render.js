@@ -284,7 +284,8 @@
     }).join('');
     return '<div class="atlas"><div class="atlas-head"><div class="atlas-title">CARD ATLAS</div>' +
       '<div class="atlas-sub">All <b>48 cards</b> — 4 suits × 12 ranks, every name unique. Cost is the gold orb, power the big number. ' +
-      'Tide suit +3, lane-favoured suit +2, lane damage capped at 9. Both players draw from this same set; both hands stay face up.</div>' +
+      'Tide suit +3, lane-favoured suit +2, lane damage capped at 9. Both players draw from this same set; both hands stay face up. ' +
+      'The Harbourmaster starts rounds 1–2 one energy short, and whoever trails by 6+ lanterns draws an extra card (lantern mercy).</div>' +
       '<button type="button" class="tool-btn" data-action="close-overlay">✕ CLOSE (A / Esc)</button></div>' +
       '<div class="atlas-grid">' + cards + '</div></div>';
   }

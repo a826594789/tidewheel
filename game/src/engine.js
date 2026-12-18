@@ -66,7 +66,9 @@
     state.player = newSide(state);
     state.rival = newSide(state);
     state.player.maxEnergy = state.player.energy = energyForRound(1);
-    state.rival.maxEnergy = state.rival.energy = energyForRound(1);
+    // Opening handicap: the Harbourmaster starts one energy short, so a
+    // new keeper can establish a lane before his full hand comes online.
+    state.rival.maxEnergy = state.rival.energy = energyForRound(1) - 1;
     log(state, 'Round 1 — tide is ' + tideNow(state).toUpperCase() + ' (+' + TIDE_BONUS + '). Both hands face up.');
     return state;
   }
@@ -228,9 +230,21 @@
     state.tideIndex++;
     var e = energyForRound(state.round);
     state.player.maxEnergy = state.player.energy = e;
-    state.rival.maxEnergy = state.rival.energy = e;
-    drawCards(state, state.player, DRAW_PER_ROUND + rec.drawPlayer);
-    drawCards(state, state.rival, DRAW_PER_ROUND + rec.drawRival);
+    // The one-energy handicap covers round 2 as well; from round 3 the
+    // Harbourmaster plays at full strength and the duel is even.
+    var rivalE = state.round <= 2 ? e - 1 : e;
+    state.rival.maxEnergy = state.rival.energy = rivalE;
+    // Lantern mercy: a keeper trailing by six or more lanterns draws one
+    // extra card, so a bad opening tide cannot snowball into a dead game.
+    // The rule is symmetric and printed in the log when it triggers.
+    var mercyPlayer = state.rival.life - state.player.life >= 6 ? 1 : 0;
+    var mercyRival = state.player.life - state.rival.life >= 6 ? 1 : 0;
+    drawCards(state, state.player, DRAW_PER_ROUND + rec.drawPlayer + mercyPlayer);
+    drawCards(state, state.rival, DRAW_PER_ROUND + rec.drawRival + mercyRival);
+    if (mercyPlayer) log(state, 'Lantern mercy — trailing by ' +
+      (state.rival.life - state.player.life) + ', you draw an extra card.');
+    if (mercyRival) log(state, 'Lantern mercy — the Harbourmaster trails by ' +
+      (state.player.life - state.rival.life) + ' and draws an extra card.');
     log(state, 'Round ' + state.round + ' — tide turns to ' + tideNow(state).toUpperCase() +
       ' (+' + TIDE_BONUS + '), next ' + tideNext(state).toUpperCase() + '. Energy ' + e + '.');
     return { ok: true, aiPlayed: aiPlayed, reckoning: rec, over: false };
